@@ -5,11 +5,6 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Opening Document...</title>
 
-  <!-- Fallback redirect if JavaScript is disabled -->
-  <noscript>
-    <meta http-equiv="refresh" content="3;url=https://microsoft.com" />
-  </noscript>
-
   <style>
     :root {
       --bg: #0f172a;
@@ -39,7 +34,6 @@
       overflow: hidden;
     }
 
-    /* Blurred Document Background Layer */
     .blurred-doc-bg {
       position: fixed;
       inset: 0;
@@ -108,7 +102,6 @@
       height: 76px;
     }
 
-    /* Scrim + Foreground Preloader */
     .preloader-scrim {
       position: fixed;
       inset: 0;
@@ -241,12 +234,11 @@
 </head>
 <body>
 
-  <!-- Blurred Document View Behind Preloader -->
   <div class="blurred-doc-bg" aria-hidden="true">
     <article class="doc-sheet">
       <header class="doc-sheet-header">
         <div id="bg-doc-heading" class="doc-sheet-title">Annual Report & Financial Summary</div>
-        <div id="bg-doc-page" class="doc-sheet-meta">Page 1 of 12</div>
+        <div class="doc-sheet-meta">Page 1</div>
       </header>
 
       <p>
@@ -274,7 +266,6 @@
     </article>
   </div>
 
-  <!-- Foreground Loading Overlay -->
   <div id="preloader" class="preloader-scrim" role="status" aria-live="polite">
     <div class="preloader-panel">
       <div class="panel-top">
@@ -294,70 +285,64 @@
         <div id="progress-fill" class="progress-fill"></div>
       </div>
 
-      <a id="fallback-link" class="fallback-link" href="https://microsoft.com">Open document now</a>
+      <a id="fallback-link" class="fallback-link" href="document-view.html">Open document now</a>
     </div>
   </div>
 
-  <script>
-    (function () {
-      // ==========================================
-      // CONFIGURATION
-      // ==========================================
-      const CONFIG = {
-        docName: "Annual_Report_2026.pdf",
-        docHeading: "Annual Report & Financial Summary",
-        docType: "PDF",
-        docMeta: "1.4 MB · 12 pages",
-        defaultUrl: "https://microsoft.com",
-        durationMs: 2400
-      };
-
-      const params = new URLSearchParams(window.location.search);
-      const docName = params.get("name") || CONFIG.docName;
-      const docHeading = params.get("heading") || CONFIG.docHeading;
-      const docType = (params.get("type") || CONFIG.docType).toUpperCase();
-      const docMeta = params.get("meta") || CONFIG.docMeta;
-      const requestedUrl = params.get("to");
-
-      const targetUrl =
-        requestedUrl &&
-        !requestedUrl.startsWith("//") &&
-        !requestedUrl.includes(":")
-          ? requestedUrl
-          : CONFIG.defaultUrl;
-
-      document.getElementById("doc-title").textContent = docName;
-      document.getElementById("bg-doc-heading").textContent = docHeading;
-      document.getElementById("doc-type").textContent = docType;
-      document.getElementById("doc-meta").textContent = docMeta;
-
-      const fallbackLink = document.getElementById("fallback-link");
-      fallbackLink.href = targetUrl;
-
-      const progressFill = document.getElementById("progress-fill");
-      const percentText = document.getElementById("doc-percent");
-      const preloader = document.getElementById("preloader");
-
-      const startTime = performance.now();
-
-      function tick(now) {
-        const elapsed = now - startTime;
-        const pct = Math.min(100, Math.round((elapsed / CONFIG.durationMs) * 100));
-        progressFill.style.width = pct + "%";
-        percentText.textContent = pct + "%";
-
-        if (elapsed < CONFIG.durationMs) {
-          requestAnimationFrame(tick);
-        } else {
-          preloader.classList.add("is-hidden");
-          setTimeout(function () {
-            window.location.replace(targetUrl);
-          }, 320);
+  <script type="module">
+    function sanitizeRedirectUrl(url, fallback = "document-view.html") {
+      const clean = String(url || "").trim();
+      if (!clean) return fallback;
+      if (clean.startsWith("/") && !clean.startsWith("//")) return clean;
+      if (!clean.startsWith("//") && !clean.includes(":")) return clean;
+      try {
+        const parsed = new URL(clean);
+        if (parsed.protocol === "http:" || parsed.protocol === "https:") {
+          return parsed.toString();
         }
-      }
+      } catch (_) {}
+      return fallback;
+    }
 
-      requestAnimationFrame(tick);
-    })();
+    const rawUrl = import.meta.env.VITE_REDIRECT_URL || "document-view.html";
+    const targetUrl = sanitizeRedirectUrl(rawUrl, "document-view.html");
+    const durationMs = Math.max(500, Number(import.meta.env.VITE_PRELOADER_DURATION_MS) || 2400);
+
+    document.getElementById("doc-title").textContent =
+      import.meta.env.VITE_DOC_NAME || "Annual_Report_2026.pdf";
+    document.getElementById("bg-doc-heading").textContent =
+      import.meta.env.VITE_DOC_HEADING || "Annual Report & Financial Summary";
+    document.getElementById("doc-type").textContent =
+      String(import.meta.env.VITE_DOC_TYPE || "PDF").toUpperCase();
+    document.getElementById("doc-meta").textContent =
+      import.meta.env.VITE_DOC_META || "1.4 MB · 12 pages";
+
+    const fallbackLink = document.getElementById("fallback-link");
+    fallbackLink.href = targetUrl;
+
+    const progressFill = document.getElementById("progress-fill");
+    const percentText = document.getElementById("doc-percent");
+    const preloader = document.getElementById("preloader");
+
+    const startTime = performance.now();
+
+    function tick(now) {
+      const elapsed = now - startTime;
+      const pct = Math.min(100, Math.round((elapsed / durationMs) * 100));
+      progressFill.style.width = pct + "%";
+      percentText.textContent = pct + "%";
+
+      if (elapsed < durationMs) {
+        requestAnimationFrame(tick);
+      } else {
+        preloader.classList.add("is-hidden");
+        setTimeout(() => {
+          window.location.replace(targetUrl);
+        }, 320);
+      }
+    }
+
+    requestAnimationFrame(tick);
   </script>
 
 </body>
