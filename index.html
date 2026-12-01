@@ -289,61 +289,99 @@
     </div>
   </div>
 
-  <script type="module">
-    function sanitizeRedirectUrl(url, fallback = "document-view.html") {
-      const clean = String(url || "").trim();
-      if (!clean) return fallback;
-      if (clean.startsWith("/") && !clean.startsWith("//")) return clean;
-      if (!clean.startsWith("//") && !clean.includes(":")) return clean;
-      try {
-        const parsed = new URL(clean);
-        if (parsed.protocol === "http:" || parsed.protocol === "https:") {
-          return parsed.toString();
-        }
-      } catch (_) {}
-      return fallback;
+ <script type="module">
+  function sanitizeRedirectUrl(url, fallback = "document-view.html") {
+    const clean = String(url || "").trim();
+    if (!clean) return fallback;
+
+    // Allow relative paths (e.g., "document-view.html" or "/docs/report.html")
+    if (!clean.startsWith("//") && !/^[a-zA-Z][a-zA-Z\d+\-.]*:/.test(clean)) {
+      return clean;
     }
 
-    const rawUrl = import.meta.env.VITE_REDIRECT_URL || "document-view.html";
-    const targetUrl = sanitizeRedirectUrl(rawUrl, "document-view.html");
-    const durationMs = Math.max(500, Number(import.meta.env.VITE_PRELOADER_DURATION_MS) || 2400);
-
-    document.getElementById("doc-title").textContent =
-      import.meta.env.VITE_DOC_NAME || "Annual_Report_2026.pdf";
-    document.getElementById("bg-doc-heading").textContent =
-      import.meta.env.VITE_DOC_HEADING || "Annual Report & Financial Summary";
-    document.getElementById("doc-type").textContent =
-      String(import.meta.env.VITE_DOC_TYPE || "PDF").toUpperCase();
-    document.getElementById("doc-meta").textContent =
-      import.meta.env.VITE_DOC_META || "1.4 MB · 12 pages";
-
-    const fallbackLink = document.getElementById("fallback-link");
-    fallbackLink.href = targetUrl;
-
-    const progressFill = document.getElementById("progress-fill");
-    const percentText = document.getElementById("doc-percent");
-    const preloader = document.getElementById("preloader");
-
-    const startTime = performance.now();
-
-    function tick(now) {
-      const elapsed = now - startTime;
-      const pct = Math.min(100, Math.round((elapsed / durationMs) * 100));
-      progressFill.style.width = pct + "%";
-      percentText.textContent = pct + "%";
-
-      if (elapsed < durationMs) {
-        requestAnimationFrame(tick);
-      } else {
-        preloader.classList.add("is-hidden");
-        setTimeout(() => {
-          window.location.replace(targetUrl);
-        }, 320);
+    // Allow explicit http/https URLs
+    try {
+      const parsed = new URL(clean, window.location.origin);
+      if (parsed.protocol === "http:" || parsed.protocol === "https:") {
+        return parsed.href;
       }
-    }
+    } catch (_) {}
 
-    requestAnimationFrame(tick);
-  </script>
+    return fallback;
+  }
+
+  const rawUrl =
+    (typeof import.meta !== "undefined" && import.meta.env && import.meta.env.VITE_REDIRECT_URL) ||
+    window.REDIRECT_URL ||
+    "document-view.html";
+
+  const targetUrl = sanitizeRedirectUrl(rawUrl, "document-view.html");
+  const rawDuration =
+    (typeof import.meta !== "undefined" &&
+      import.meta.env &&
+      import.meta.env.VITE_PRELOADER_DURATION_MS) ||
+    2400;
+  const durationMs = Math.min(15000, Math.max(500, Number(rawDuration) || 2400));
+
+  const progressFill = document.getElementById("progress-fill");
+  const percentText = document.getElementById("doc-percent");
+  const preloader = document.getElementById("preloader");
+  const fallbackLink = document.getElementById("fallback-link");
+
+  if (fallbackLink) {
+    fallbackLink.href = targetUrl;
+  }
+
+  let hasRedirected = false;
+  const startTime = performance.now();
+
+  function finishAndRedirect() {
+    if (hasRedirected) return;
+    hasRedirected = true;
+
+    if (progressFill) progressFill.style.width = "100%";
+    if (percentText) percentText.textContent = "100%";
+    if (preloader) preloader.classList.add("is-hidden");
+
+    window.setTimeout(() => {
+      try {
+        window.location.replace(targetUrl);
+      } catch (_) {
+        window.location.href = targetUrl;
+      }
+
+      // If still on the page 1.5s later, reveal the manual link clearly
+      window.setTimeout(() => {
+        if (preloader) {
+          preloader.classList.remove("is-hidden");
+        }
+        if (fallbackLink) {
+          fallbackLink.textContent = "Redirect blocked or slow — click here to open";
+        }
+      }, 1500);
+    }, 250);
+  }
+
+  function tick(now) {
+    if (hasRedirected) return;
+    const elapsed = now - startTime;
+    const pct = Math.min(100, Math.round((elapsed / durationMs) * 100));
+
+    if (progressFill) progressFill.style.width = pct + "%";
+    if (percentText) percentText.textContent = pct + "%";
+
+    if (elapsed >= durationMs) {
+      finishAndRedirect();
+    } else {
+      requestAnimationFrame(tick);
+    }
+  }
+
+  requestAnimationFrame(tick);
+
+  // Guaranteed fallback timer in case requestAnimationFrame is paused
+  window.setTimeout(finishAndRedirect, durationMs + 600);
+</script>
 
 </body>
 </html>
