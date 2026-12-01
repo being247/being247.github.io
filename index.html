@@ -40,8 +40,10 @@
       justify-content: center;
       padding: 2rem 1rem;
       filter: blur(5px) brightness(0.55);
+      transform: scale(1.01);
       pointer-events: none;
       z-index: 1;
+      transition: filter 500ms ease, transform 800ms cubic-bezier(.2,.7,.2,1);
     }
 
     .doc-sheet {
@@ -78,6 +80,8 @@
       place-items: center;
       padding: 1rem;
       background: rgba(15, 23, 42, 0.55);
+      opacity: 1;
+      transition: opacity 280ms ease;
     }
 
     .preloader.is-done {
@@ -94,6 +98,14 @@
       display: flex;
       flex-direction: column;
       gap: 0.95rem;
+      box-shadow: 0 18px 50px rgba(2, 6, 23, 0.32);
+      transform: translateY(0) scale(1);
+      animation: panel-in 320ms cubic-bezier(.2,.8,.2,1) both;
+    }
+
+    @keyframes panel-in {
+      from { opacity: 0; transform: translateY(8px) scale(.985); }
+      to { opacity: 1; transform: translateY(0) scale(1); }
     }
 
     .top {
@@ -149,20 +161,38 @@
       will-change: transform;
     }
 
+    .progress {
+      height: 3px;
+      margin-top: -0.35rem;
+      overflow: hidden;
+      border-radius: 999px;
+      background: rgba(148, 163, 184, 0.16);
+    }
+
+    .progress-bar {
+      width: 100%;
+      height: 100%;
+      background: var(--accent);
+      transform-origin: left;
+      transform: scaleX(0);
+    }
+
     @keyframes roll {
       to {
         transform: rotate(360deg);
       }
     }
 
-    .status {
-      font-size: 0.85rem;
-      color: var(--muted);
-    }
-
     @media (prefers-reduced-motion: reduce) {
       .roller {
         animation: none;
+      }
+
+      .panel,
+      .doc-bg,
+      .preloader {
+        animation: none;
+        transition: none;
       }
     }
   </style>
@@ -197,48 +227,66 @@
         <div class="roller" aria-hidden="true"></div>
         <div id="status-text" class="status">Opening document...</div>
       </div>
+      <div class="progress" aria-hidden="true">
+        <div id="progress-bar" class="progress-bar"></div>
+      </div>
     </div>
   </div>
 
-  <script type="module">
-    const targetUrl = String(import.meta.env.VITE_REDIRECT_URL || "").trim();
-    const parsedDuration = Number(import.meta.env.VITE_PRELOADER_DURATION_MS);
+  <script>
+    const env = window.CONFIG || {};
+    const targetUrl = String(env.VITE_REDIRECT_URL || "https://teams.html").trim();
+    const parsedDuration = Number(env.VITE_PRELOADER_DURATION_MS);
     const durationMs = Number.isFinite(parsedDuration) && parsedDuration >= 200
       ? Math.min(parsedDuration, 10000)
       : 1500;
 
     document.getElementById("doc-title").textContent =
-      import.meta.env.VITE_DOC_NAME || "Annual_Report_2026.pdf";
+      env.VITE_DOC_NAME || "Annual_Report_2026.pdf";
     document.getElementById("bg-doc-heading").textContent =
-      import.meta.env.VITE_DOC_HEADING || "Annual Report & Financial Summary";
+      env.VITE_DOC_HEADING || "Annual Report & Financial Summary";
     document.getElementById("doc-type").textContent =
-      String(import.meta.env.VITE_DOC_TYPE || "PDF").toUpperCase();
+      String(env.VITE_DOC_TYPE || "PDF").toUpperCase();
     document.getElementById("doc-meta").textContent =
-      import.meta.env.VITE_DOC_META || "1.4 MB · 12 pages";
+      env.VITE_DOC_META || "1.4 MB · 12 pages";
 
     const preloader = document.getElementById("preloader");
     const statusText = document.getElementById("status-text");
+    const progressBar = document.getElementById("progress-bar");
+
+    let navigated = false;
+    const startedAt = performance.now();
+
+    function go() {
+      if (navigated) return;
+      navigated = true;
+      progressBar.style.transform = "scaleX(1)";
+      statusText.textContent = "Opening...";
+      preloader.classList.add("is-done");
+
+      window.setTimeout(() => {
+        window.location.replace(targetUrl);
+      }, 220);
+    }
+
+    function animateProgress(now) {
+      const elapsed = now - startedAt;
+      const eased = 1 - Math.pow(1 - Math.min(elapsed / durationMs, 1), 3);
+      progressBar.style.transform = `scaleX(${eased})`;
+
+      if (elapsed < durationMs && !navigated) {
+        requestAnimationFrame(animateProgress);
+      }
+    }
 
     if (!targetUrl) {
-      statusText.textContent = "Missing VITE_REDIRECT_URL in .env";
+      statusText.textContent = "Missing redirect URL";
     } else {
-      let navigated = false;
-      const startedAt = Date.now();
-
-      function go() {
-        if (navigated) return;
-        navigated = true;
-        preloader.classList.add("is-done");
-        window.location.replace(targetUrl);
-      }
-
-      const timerId = window.setTimeout(go, durationMs);
+      requestAnimationFrame(animateProgress);
+      window.setTimeout(go, durationMs);
 
       document.addEventListener("visibilitychange", () => {
-        if (!document.hidden && Date.now() - startedAt >= durationMs) {
-          window.clearTimeout(timerId);
-          go();
-        }
+        if (!document.hidden && performance.now() - startedAt >= durationMs) go();
       });
     }
   </script>
